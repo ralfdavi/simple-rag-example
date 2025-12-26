@@ -1,0 +1,229 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Simple RAG Example with OpenSearch, Lambda, and Bedrock
+
+Parameters:
+  OpenSearchCollectionName:
+    Type: String
+    Default: simple-rag-collection
+    Description: Name for the OpenSearch Serverless collection
+  
+  IndexName:
+    Type: String
+    Default: rag-documents
+    Description: Name for the OpenSearch index
+
+Resources:
+  # OpenSearch Serverless Collection
+  OpenSearchCollection:
+    Type: AWS::OpenSearchServerless::Collection
+    DependsOn:
+      - OpenSearchEncryptionPolicy
+      - OpenSearchNetworkPolicy
+    Properties:
+      Name: !Ref OpenSearchCollectionName
+      Type: VECTORSEARCH
+      Description: Vector search collection for RAG
+
+  # OpenSearch Network Policy
+  OpenSearchNetworkPolicy:
+    Type: AWS::OpenSearchServerless::SecurityPolicy
+    Properties:
+      Name: !Sub "${OpenSearchCollectionName}-net"
+      Type: network
+      Policy: !Sub |
+        [
+          {
+            "Rules": [
+              {
+                "ResourceType": "collection",
+                "Resource": ["collection/${OpenSearchCollectionName}"]
+              }
+            ],
+            "AllowFromPublic": true
+          }
+        ]
+
+  # OpenSearch Encryption Policy
+  OpenSearchEncryptionPolicy:
+    Type: AWS::OpenSearchServerless::SecurityPolicy
+    Properties:
+      Name: !Sub "${OpenSearchCollectionName}-enc"
+      Type: encryption
+      Policy: !Sub |
+        {
+          "Rules": [
+            {
+              "ResourceType": "collection",
+              "Resource": ["collection/${OpenSearchCollectionName}"]
+            }
+          ],
+          "AWSOwnedKey": true
+        }
+
+  # OpenSearch Data Access Policy
+  OpenSearchDataAccessPolicy:
+    Type: AWS::OpenSearchServerless::AccessPolicy
+    Properties:
+      Name: !Sub "${OpenSearchCollectionName}-access"
+      Type: data
+      Policy: !Sub |
+        [
+          {
+            "Rules": [
+              {
+                "ResourceType": "index",
+                "Resource": ["index/${OpenSearchCollectionName}/*"],
+                "Permission": [
+                  "aoss:CreateIndex",
+                  "aoss:DeleteIndex",
+                  "aoss:UpdateIndex",
+                  "aoss:DescribeIndex",
+                  "aoss:ReadDocument",
+                  "aoss:WriteDocument"
+                ]
+              },
+              {
+                "ResourceType": "collection",
+                "Resource": ["collection/${OpenSearchCollectionName}"],
+                "Permission": [
+                  "aoss:CreateCollectionItems",
+                  "aoss:DeleteCollectionItems",
+                  "aoss:UpdateCollectionItems",
+                  "aoss:DescribeCollectionItems"
+                ]
+              }
+            ],
+            "Principal": [
+              "${IngestFunctionRole.Arn}",
+              "${QueryFunctionRole.Arn}"
+            ]
+          }
+        ]
+
+  # IAM Role for Ingest Lambda
+  IngestFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: BedrockAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                Resource: '*'
+        - PolicyName: OpenSearchAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - aoss:APIAccessAll
+                Resource: !GetAtt OpenSearchCollection.Arn
+
+  # IAM Role for Query Lambda
+  QueryFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: BedrockAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                Resource: '*'
+        - PolicyName: OpenSearchAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - aoss:APIAccessAll
+                Resource: !GetAtt OpenSearchCollection.Arn
+
+  # Ingest Lambda Function
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: SimpleRAG-IngestFunction
+      CodeUri: ingest_lambda/
+      Handler: lambda_handler.lambda_handler
+      Runtime: python3.13
+      Timeout: 60
+      MemorySize: 512
+      Role: !GetAtt IngestFunctionRole.Arn
+      Environment:
+        Variables:
+          OPENSEARCH_ENDPOINT: !GetAtt OpenSearchCollection.CollectionEndpoint
+          INDEX_NAME: !Ref IndexName
+
+  # Query Lambda Function
+  QueryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: SimpleRAG-QueryFunction
+      CodeUri: query_lambda/
+      Handler: lambda_handler.lambda_handler
+      Runtime: python3.13
+      Timeout: 60
+      MemorySize: 512
+      Role: !GetAtt QueryFunctionRole.Arn
+      Environment:
+        Variables:
+          OPENSEARCH_ENDPOINT: !GetAtt OpenSearchCollection.CollectionEndpoint
+          INDEX_NAME: !Ref IndexName
+
+Outputs:
+  OpenSearchCollectionEndpoint:
+    Description: OpenSearch Collection Endpoint
+    Value: !GetAtt OpenSearchCollection.CollectionEndpoint
+    Export:
+      Name: !Sub "${AWS::StackName}-OpenSearchEndpoint"
+
+  OpenSearchCollectionArn:
+    Description: OpenSearch Collection ARN
+    Value: !GetAtt OpenSearchCollection.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-OpenSearchArn"
+
+  IngestFunctionArn:
+    Description: Ingest Lambda Function ARN
+    Value: !GetAtt IngestFunction.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-IngestFunctionArn"
+
+  QueryFunctionArn:
+    Description: Query Lambda Function ARN
+    Value: !GetAtt QueryFunction.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-QueryFunctionArn"
+
+  IngestFunctionName:
+    Description: Ingest Lambda Function Name
+    Value: !Ref IngestFunction
+
+  QueryFunctionName:
+    Description: Query Lambda Function Name
+    Value: !Ref QueryFunction

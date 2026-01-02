@@ -9,6 +9,7 @@ import boto3
 import PyPDF2
 from io import BytesIO
 from PIL import Image
+from urllib.parse import unquote_plus
 
 # Initialize clients
 s3_client = boto3.client('s3')
@@ -120,7 +121,8 @@ def lambda_handler(event, context):
             # S3 trigger
             record = event['Records'][0]
             bucket = record['s3']['bucket']['name']
-            key = record['s3']['object']['key']
+            # URL-decode the key (S3 sends keys URL-encoded)
+            key = unquote_plus(record['s3']['object']['key'])
         else:
             # Direct invocation
             bucket = event.get('bucket')
@@ -128,6 +130,8 @@ def lambda_handler(event, context):
         
         if not bucket or not key:
             raise ValueError("Missing bucket or key in event")
+        
+        print(f"Processing file: s3://{bucket}/{key}")
         
         # Get file from S3
         response = s3_client.get_object(Bucket=bucket, Key=key)

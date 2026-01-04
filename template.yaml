@@ -449,6 +449,7 @@ Resources:
       Name: !Sub "${AWS::StackName}-api"
       StageName: Stage
       Auth:
+        DefaultAuthorizer: CognitoAuthorizer
         Authorizers:
           CognitoAuthorizer:
             UserPoolArn: !GetAtt UserPool.Arn

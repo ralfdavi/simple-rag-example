@@ -401,6 +401,14 @@ Resources:
             Method: POST
             Auth:
               Authorizer: CognitoAuthorizer
+        QueryOptions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /query
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
         PresignedUrlApi:
           Type: Api
           Properties:
@@ -409,6 +417,14 @@ Resources:
             Method: POST
             Auth:
               Authorizer: CognitoAuthorizer
+        PresignedUrlOptions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /upload/presigned-url
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
         ListDocumentsApi:
           Type: Api
           Properties:
@@ -417,17 +433,21 @@ Resources:
             Method: GET
             Auth:
               Authorizer: CognitoAuthorizer
+        ListDocumentsOptions:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /documents
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
 
   # API Gateway
   ApiGateway:
     Type: AWS::Serverless::Api
     Properties:
       Name: !Sub "${AWS::StackName}-api"
-      StageName: prod
-      Cors:
-        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
-        AllowHeaders: "'Content-Type,Authorization'"
-        AllowOrigin: !Sub "'http://${FrontendDomain},https://${FrontendDomain}'"
+      StageName: Stage
       Auth:
         Authorizers:
           CognitoAuthorizer:
@@ -500,7 +520,7 @@ Outputs:
   # API Gateway
   ApiUrl:
     Description: API Gateway endpoint URL
-    Value: !Sub "https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/prod"
+    Value: !Sub "https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/Stage"
     Export:
       Name: !Sub "${AWS::StackName}-ApiUrl"
 

@@ -17,13 +17,16 @@ BUCKET_NAME = os.environ.get('DOCUMENTS_BUCKET_NAME')
 def cors_headers():
     """Return CORS headers"""
     return {
-        'Access-Control-Allow-Origin': '*',  # Configure this based on your domain
-        'Access-Control-Allow-Headers': 'Content-Type,Authorization',
-        'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS'
+        'Access-Control-Allow-Origin': 'http://localhost:3000',  # Match single origin from FrontendDomain
+        'Access-Control-Allow-Headers': 'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token',
+        'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
+        'Access-Control-Allow-Credentials': 'false'
     }
 
 def lambda_handler(event: Dict[str, Any], context: Any) -> Dict[str, Any]:
     """Main API Gateway handler"""
+    
+    print(f"Event: {json.dumps(event)}")  # Debug logging
     
     try:
         http_method = event.get('httpMethod', '')

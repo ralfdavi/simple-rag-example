@@ -17,6 +17,11 @@ Parameters:
     Type: String
     Default: simple-rag-documents
     Description: S3 bucket name for document uploads
+  
+  FrontendDomain:
+    Type: String
+    Default: localhost:3000
+    Description: Frontend domain for CORS (e.g., yourapp.com or localhost:3000)
 
 Resources:
   # S3 Bucket for document uploads
@@ -304,6 +309,132 @@ Resources:
           OPENSEARCH_ENDPOINT: !GetAtt OpenSearchCollection.CollectionEndpoint
           INDEX_NAME: !Ref IndexName
 
+  # Cognito User Pool
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub "${AWS::StackName}-users"
+      AutoVerifiedAttributes:
+        - email
+      UsernameAttributes:
+        - email
+      Schema:
+        - Name: email
+          Required: true
+          Mutable: false
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub "${AWS::StackName}-client"
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+        - ALLOW_USER_SRP_AUTH
+      PreventUserExistenceErrors: ENABLED
+
+  # IAM Role for API Lambda
+  ApiFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: LambdaInvokePolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt QueryFunction.Arn
+        - PolicyName: S3Access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:ListBucket
+                Resource:
+                  - !Sub "arn:aws:s3:::${DocumentsBucketName}-${AWS::AccountId}"
+                  - !Sub "arn:aws:s3:::${DocumentsBucketName}-${AWS::AccountId}/*"
+
+  # API Lambda Function
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: SimpleRAG-ApiFunction
+      CodeUri: api_lambda/
+      Handler: lambda_handler.lambda_handler
+      Runtime: python3.13
+      Timeout: 30
+      MemorySize: 256
+      Role: !GetAtt ApiFunctionRole.Arn
+      Environment:
+        Variables:
+          QUERY_FUNCTION_NAME: !Ref QueryFunction
+          DOCUMENTS_BUCKET_NAME: !Ref DocumentsBucket
+      Events:
+        QueryApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /query
+            Method: POST
+            Auth:
+              Authorizer: CognitoAuthorizer
+        PresignedUrlApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /upload/presigned-url
+            Method: POST
+            Auth:
+              Authorizer: CognitoAuthorizer
+        ListDocumentsApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /documents
+            Method: GET
+            Auth:
+              Authorizer: CognitoAuthorizer
+
+  # API Gateway
+  ApiGateway:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub "${AWS::StackName}-api"
+      StageName: prod
+      Cors:
+        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowOrigin: !Sub "'http://${FrontendDomain},https://${FrontendDomain}'"
+      Auth:
+        Authorizers:
+          CognitoAuthorizer:
+            UserPoolArn: !GetAtt UserPool.Arn
+            Identity:
+              Header: Authorization
+
 Outputs:
   OpenSearchCollectionEndpoint:
     Description: OpenSearch Collection Endpoint
@@ -352,3 +483,27 @@ Outputs:
     Value: !Ref DocumentsBucket
     Export:
       Name: !Sub "${AWS::StackName}-DocumentsBucket"
+
+  # Cognito User Pool
+  UserPoolId:
+    Description: Cognito User Pool ID
+    Value: !Ref UserPool
+    Export:
+      Name: !Sub "${AWS::StackName}-UserPoolId"
+
+  UserPoolClientId:
+    Description: Cognito User Pool Client ID
+    Value: !Ref UserPoolClient
+    Export:
+      Name: !Sub "${AWS::StackName}-UserPoolClientId"
+
+  # API Gateway
+  ApiUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub "https://${ApiGateway}.execute-api.${AWS::Region}.amazonaws.com/prod"
+    Export:
+      Name: !Sub "${AWS::StackName}-ApiUrl"
+
+  ApiFunctionName:
+    Description: API Lambda Function Name
+    Value: !Ref ApiFunction

@@ -29,6 +29,22 @@ Resources:
     Type: AWS::S3::Bucket
     Properties:
       BucketName: !Sub "${DocumentsBucketName}-${AWS::AccountId}"
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - !Sub "http://${FrontendDomain}"
+              - !Sub "https://${FrontendDomain}"
+            AllowedMethods:
+              - GET
+              - PUT
+              - POST
+              - DELETE
+              - HEAD
+            AllowedHeaders:
+              - "*"
+            ExposedHeaders:
+              - ETag
+            MaxAge: 3000
       NotificationConfiguration:
         LambdaConfigurations:
           - Event: s3:ObjectCreated:*
@@ -92,6 +108,10 @@ Resources:
             "Rules": [
               {
                 "ResourceType": "collection",
+                "Resource": ["collection/${OpenSearchCollectionName}"]
+              },
+              {
+                "ResourceType": "dashboard",
                 "Resource": ["collection/${OpenSearchCollectionName}"]
               }
             ],

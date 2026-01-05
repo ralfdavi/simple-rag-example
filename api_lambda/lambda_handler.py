@@ -85,11 +85,13 @@ def handle_query(event: Dict[str, Any]) -> Dict[str, Any]:
         
         result = json.loads(response['Payload'].read())
         
+        # The query Lambda returns body as a JSON string, need to parse it
         if result.get('statusCode') == 200:
+            body_data = json.loads(result.get('body', '{}'))
             return {
                 'statusCode': 200,
                 'headers': cors_headers(),
-                'body': result.get('body')
+                'body': json.dumps(body_data)
             }
         else:
             return {

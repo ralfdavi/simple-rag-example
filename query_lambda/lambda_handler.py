@@ -177,11 +177,12 @@ def lambda_handler(event, context):
         # Prepare sources
         sources = [
             {
+                'document_id': doc.get('_id', f"doc_{i}"),
                 'text': doc['_source']['text'][:200] + '...',
                 'metadata': doc['_source'].get('metadata', {}),
                 'score': doc['_score']
             }
-            for doc in similar_docs
+            for i, doc in enumerate(similar_docs)
         ]
         
         return {

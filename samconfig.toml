@@ -7,7 +7,7 @@ stack_name = "simple-rag-stack"
 resolve_s3 = true
 s3_prefix = "simple-rag-stack"
 capabilities = "CAPABILITY_IAM"
-parameter_overrides = "OpenSearchCollectionName=\"simple-rag-collection\" IndexName=\"rag-documents\" DocumentsBucketName=\"simple-rag-documents\""
+parameter_overrides = "OpenSearchCollectionName=\"simple-rag-collection\" IndexName=\"rag-documents\" DocumentsBucketName=\"simple-rag-documents\" FrontendDomain=\"localhost:3000\""
 confirm_changeset = true
 disable_rollback = true
 image_repositories = []

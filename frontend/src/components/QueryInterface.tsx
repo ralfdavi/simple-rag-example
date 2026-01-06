@@ -154,7 +154,7 @@ export default function QueryInterface() {
                               {message.sources.map((source, idx) => (
                                 <Chip
                                   key={idx}
-                                  label={`${source.metadata?.file_name || source.document_id} (${Math.round(source.score * 100)}%)`}
+                                  label={`${source.metadata?.file_name || source.metadata?.source} (${Math.round(source.score * 100)}%)`}
                                   size="small"
                                   sx={{ mr: 0.5, mb: 0.5 }}
                                   variant="outlined"
